@@ -51,6 +51,7 @@ class Bot:
         self.entry_price = {}  # symbol -> raw close when first bought
         self.seq = -1
         self.order_no = 0
+        self.peak_equity = self.equity
 
     # -- state ---------------------------------------------------------
     def apply_batch(self, batch):
@@ -147,6 +148,15 @@ class Bot:
 
     def decide(self):
         orders = []
+        # Portfolio guard: 15% under the equity peak, flatten and sit out
+        # this bar. The guardrail allows 25% drawdown; never test it.
+        self.peak_equity = max(self.peak_equity, self.equity)
+        if self.equity < 0.85 * self.peak_equity:
+            for symbol in list(self.positions):
+                order = self.sell_all(symbol)
+                if order:
+                    orders.append(order)
+            return orders
         # Stop-loss first, every bar: a position 4% under its entry goes.
         stopped = set()
         for symbol in list(self.positions):
